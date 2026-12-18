@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bank Ops Portal | Sign in</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="login-body">
+  <main class="login-wrap">
+    <form class="login-card" method="post" action="/ops/login" id="login-form">
+      <!-- Filled from the XSRF-TOKEN cookie on submit when CSRF protection is enabled (prod). -->
+      <input type="hidden" name="_csrf" id="login-csrf" disabled>
+      <div class="login-brand">Payments Risk Ops</div>
+      <h1 class="login-title">Bank Ops Portal</h1>
+      <p class="hint">Authorised bank staff only. Sign in to review and approve transactions.</p>
+
+      <div id="login-error" class="login-msg login-msg-error" role="alert" hidden>Invalid credentials. Please try again.</div>
+      <div id="login-logout" class="login-msg login-msg-info" role="status" hidden>You have been signed out.</div>
+
+      <label>Username
+        <input name="username" id="username" autocomplete="username" required autofocus>
+      </label>
+      <label>Password
+        <input name="password" id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="primary">Sign in</button>
+
+      <div class="login-footer">
+        <a href="/">← Public Payment Simulator</a>
+        <p class="dev-hint" id="dev-hint" hidden>Dev only: credentials come from <code>FRAUD_OPS_USERNAME</code> / <code>FRAUD_OPS_PASSWORD</code>
+          (defaults <code>ops-analyst</code> / <code>ops-demo-123</code>).</p>
+      </div>
+    </form>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      if (params.has("error")) document.getElementById("login-error").hidden = false;
+      if (params.has("logout")) document.getElementById("login-logout").hidden = false;
+
+      // Show the local dev credentials hint only on a developer machine, never on the public deployment.
+      var host = window.location.hostname;
+      if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") {
+        document.getElementById("dev-hint").hidden = false;
+      }
+
+      function readCookie(name) {
+        var parts = document.cookie ? document.cookie.split(";") : [];
+        for (var i = 0; i < parts.length; i++) {
+          var c = parts[i].trim();
+          if (c.indexOf(name + "=") === 0) return decodeURIComponent(c.substring(name.length + 1));
+        }
+        return null;
+      }
+
+      // When CSRF protection is on (prod profile), Spring Security sets a readable XSRF-TOKEN cookie.
+      // Send it back as the hidden _csrf field. Locally CSRF is off and no cookie exists, so nothing changes.
+      document.getElementById("login-form").addEventListener("submit", function () {
+        var token = readCookie("XSRF-TOKEN");
+        var field = document.getElementById("login-csrf");
+        if (token) {
+          field.value = token;
+          field.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

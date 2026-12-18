@@ -1,0 +1,45 @@
+# Gradle / Kotlin build output
+.gradle/
+.kotlin/
+build/
+out/
+bin/
+
+# IntelliJ IDEA / VS Code
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Java
+*.class
+hs_err_pid*
+replay_pid*
+
+# Environment and secrets (Aiven Kafka certs, DB passwords, ops credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.crt
+*.jks
+*.p12
+*.keystore
+secrets/
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Exception: throw-away self-signed test certificates (not secrets) used by ProdKafkaSslBundleTest
+!src/test/resources/aiven-test-certs/*.pem
+!src/test/resources/aiven-test-certs/*.cert
+!src/test/resources/aiven-test-certs/*.key

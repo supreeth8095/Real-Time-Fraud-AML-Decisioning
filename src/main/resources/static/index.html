@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instant Payment | Submit a Payment</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Instant Payments</div>
+    <div class="subtitle">Real-Time Fraud &amp; AML Decisioning Demo</div>
+    <a class="topbar-link" href="/ops">Bank Ops Portal →</a>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <h2>Scenario quick-fill</h2>
+      <p class="hint">Load a sample scenario into the form, then submit.</p>
+      <div id="scenario-buttons" class="scenario-buttons"></div>
+      <p id="scenario-description" class="hint"></p>
+
+      <h2>New payment</h2>
+      <form id="payment-form" autocomplete="off">
+        <label>Sender customer ID
+          <input name="senderCustomerId" id="senderCustomerId" required placeholder="CUST-1001">
+        </label>
+        <div class="row">
+          <label>Amount
+            <input name="amount" id="amount" type="number" step="0.01" min="0.01" required placeholder="240.00">
+          </label>
+          <label class="currency">Currency
+            <input name="currency" id="currency" maxlength="3" value="EUR">
+          </label>
+        </div>
+        <label>Payee name
+          <input name="payeeName" id="payeeName" required placeholder="Beneficiary name">
+        </label>
+        <label>Payee account (IBAN)
+          <input name="payeeAccount" id="payeeAccount" required placeholder="NL00 BANK 0000 0000 00">
+        </label>
+        <label>Note <span class="optional">(optional)</span>
+          <input name="note" id="note" placeholder="Remittance information">
+        </label>
+        <button type="submit" id="submit-btn" class="primary">Submit payment</button>
+        <p id="form-error" class="error" role="alert"></p>
+      </form>
+
+      <details class="iso-panel" id="iso-panel">
+        <summary>Advanced: submit an ISO 20022 pacs.008 message (SEPA Instant XML)</summary>
+        <div class="iso-body">
+          <p class="hint">Bank-to-bank format used by TIPS / RT1. Posted to <code>/api/payments/iso20022</code> and decided by the same pipeline.</p>
+          <textarea id="iso-xml" spellcheck="false" placeholder="Paste a pacs.008 FIToFICstmrCdtTrf document, or load the sample"></textarea>
+          <div class="iso-actions">
+            <button type="button" id="iso-sample-btn" class="secondary">Load sample pacs.008</button>
+            <button type="button" id="iso-submit-btn" class="primary">Submit XML</button>
+          </div>
+          <p id="iso-error" class="error" role="alert"></p>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>Decision result</h2>
+      <div id="result" class="result idle">
+        <div id="result-status" class="result-status">No payment submitted</div>
+        <div id="result-decision" class="decision-badge">—</div>
+        <dl class="result-details">
+          <dt>Payment ID</dt><dd id="result-payment-id">—</dd>
+          <dt>Risk score</dt><dd id="result-score">—</dd>
+          <dt>Latency</dt><dd id="result-latency">—</dd>
+        </dl>
+        <h3>Reason codes</h3>
+        <ul id="result-reasons" class="reasons"><li class="muted">—</li></ul>
+      </div>
+
+      <h2>Session history</h2>
+      <table class="history">
+        <thead>
+          <tr><th>Time</th><th>Customer</th><th>Payee</th><th>Amount</th><th>Decision</th><th>Score</th></tr>
+        </thead>
+        <tbody id="history-body"><tr><td colspan="6" class="muted">No submissions yet</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

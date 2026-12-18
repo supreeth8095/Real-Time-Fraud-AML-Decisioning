@@ -1,0 +1,34 @@
+# Render Blueprint: Render Free web service (Docker) + Aiven Free Tier data services.
+# Docs: DEPLOY.md. Secrets use "sync: false" so Render asks for them in the dashboard
+# and they are never stored in Git. The three Aiven Kafka certificate files are uploaded
+# as Render Secret Files (Dashboard -> Environment -> Secret Files), not in this file.
+services:
+  - type: web
+    name: instant-payment-fraud-engine
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: POSTGRES_URL
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        sync: false
+      - key: FRAUD_OPS_USERNAME
+        sync: false
+      - key: FRAUD_OPS_PASSWORD
+        sync: false
+      - key: FRAUD_INGESTION_OPEN_BANKING_ENABLED
+        value: "true"
+      - key: FRAUD_INGESTION_REPLAY_ENABLED
+        value: "false"

@@ -1,0 +1,115 @@
+spring:
+  application:
+    name: instant-payment-fraud-engine
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: fraud-decisioning
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.fintech.fraud.domain
+        spring.json.use.type.headers: true
+    listener:
+      # TODO: switch to MANUAL ack + DefaultErrorHandler with DLT once error handling lands
+      ack-mode: batch
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 200ms
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/fraud
+    username: ${POSTGRES_USER:fraud}
+    password: ${POSTGRES_PASSWORD:fraud}
+    hikari:
+      maximum-pool-size: 10
+
+  jpa:
+    hibernate:
+      ddl-auto: update # starter convenience; replace with Flyway migrations
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+fraud:
+  engine:
+    topics:
+      raw: payments.raw
+      enriched: payments.enriched
+      decisions: decisions
+    thresholds:
+      step-up: 30   # score >= 30  -> STEP_UP
+      hold: 60      # score >= 60  -> HOLD
+      reject: 85    # score >= 85  -> REJECT (also any hard stop)
+    velocity:
+      window-seconds: 300   # Redis ZSET sliding window per customer (fraud:velocity:<customerId>)
+      max-count: 5
+      max-amount: 10000.00
+    rules:
+      amount-z-score-threshold: 3.0
+      sanctions-similarity-threshold: 0.85
+
+  ingestion:
+    open-banking:
+      enabled: ${FRAUD_INGESTION_OPEN_BANKING_ENABLED:true}    # Algoan needs no API key; set to false to disable
+      provider: ${FRAUD_INGESTION_OPEN_BANKING_PROVIDER:ALGOAN} # ALGOAN (public JSON, no key) or TRUELAYER (OAuth token)
+      url: ${FRAUD_INGESTION_OPEN_BANKING_URL:}                  # blank = provider default URL
+      access-token: ${TRUELAYER_ACCESS_TOKEN:}                  # TRUELAYER only
+      account-id: ${TRUELAYER_ACCOUNT_ID:}                      # TRUELAYER only
+      cron: ${FRAUD_INGESTION_OPEN_BANKING_CRON:0 5 * * * *}     # hourly at minute 5
+      poll-on-startup: true
+      account-index: 0
+      customer-id: OB-NL-SARAH-CONNOR
+      rebase-timestamps-to-now: true
+      include-credits: false
+      dedup-cache-size: 50000
+    replay:
+      enabled: ${FRAUD_INGESTION_REPLAY_ENABLED:false}          # or start with --spring.profiles.active=replay
+      csv-path: ${FRAUD_INGESTION_REPLAY_CSV_PATH:data/paysim-sample.csv}
+      tps: ${FRAUD_INGESTION_REPLAY_TPS:5}
+      types: TRANSFER,CASH_OUT,PAYMENT
+      base-time: 2026-11-01T00:00:00Z
+      rebase-timestamps-to-now: true
+      max-events: 0
+      max-rows: 0
+      currency: EUR
+      start-delay-seconds: 5
+  ops:
+    # Bank Ops Dashboard login (dev defaults). Override with FRAUD_OPS_USERNAME / FRAUD_OPS_PASSWORD.
+    username: ${FRAUD_OPS_USERNAME:ops-analyst}
+    password: ${FRAUD_OPS_PASSWORD:ops-demo-123}
+
+  security:
+    # Local dev: CSRF off so plain fetch()/curl keep working. The prod profile turns it on
+    # (cookie XSRF-TOKEN + header X-XSRF-TOKEN) for /ops/login, /ops/logout and /api/admin/**.
+    csrf-enabled: ${FRAUD_SECURITY_CSRF_ENABLED:false}
+
+logging:
+  level:
+    com.fintech.fraud: INFO
+

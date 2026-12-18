@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sample SEPA Instant Credit Transfer (SCT Inst) interbank message: ISO 20022 pacs.008.001.08
+  (FIToFICustomerCreditTransfer) as exchanged over TIPS / RT1.
+  Debtor CUST-1001 (seeded demo customer) pays a known payee 240.00 EUR, so it should be APPROVED.
+  CreDtTm is static; the API re-bases timestamps older than 1 hour to the receipt time so latency
+  metrics stay meaningful. Change UETR / TxId to submit it again as a new payment.
+
+  Submit it with curl (see README): POST /api/payments/iso20022, Content-Type: application/xml.
+-->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08">
+  <FIToFICstmrCdtTrf>
+    <GrpHdr>
+      <MsgId>ABNANL2A-20261217-000123</MsgId>
+      <CreDtTm>2026-12-17T10:15:30.123+01:00</CreDtTm>
+      <NbOfTxs>1</NbOfTxs>
+      <SttlmInf>
+        <SttlmMtd>CLRG</SttlmMtd>
+        <ClrSys>
+          <Prtry>TIPS</Prtry>
+        </ClrSys>
+      </SttlmInf>
+    </GrpHdr>
+    <CdtTrfTxInf>
+      <PmtId>
+        <InstrId>INSTR-20261217-000123</InstrId>
+        <EndToEndId>E2E-RENT-DEC-2026</EndToEndId>
+        <TxId>ABNANL2A-TX-000123</TxId>
+        <UETR>7f3c9a2e-4b1d-4e8a-9c6f-2d5e8b1a7c34</UETR>
+      </PmtId>
+      <PmtTpInf>
+        <SvcLvl>
+          <Cd>SEPA</Cd>
+        </SvcLvl>
+        <LclInstrm>
+          <Cd>INST</Cd>
+        </LclInstrm>
+      </PmtTpInf>
+      <IntrBkSttlmAmt Ccy="EUR">240.00</IntrBkSttlmAmt>
+      <IntrBkSttlmDt>2026-12-17</IntrBkSttlmDt>
+      <AccptncDtTm>2026-12-17T10:15:30.050+01:00</AccptncDtTm>
+      <ChrgBr>SLEV</ChrgBr>
+      <InstgAgt>
+        <FinInstnId>
+          <BICFI>ABNANL2A</BICFI>
+        </FinInstnId>
+      </InstgAgt>
+      <InstdAgt>
+        <FinInstnId>
+          <BICFI>ABNANL2A</BICFI>
+        </FinInstnId>
+      </InstdAgt>
+      <Dbtr>
+        <Nm>Emma de Vries</Nm>
+        <PstlAdr>
+          <Ctry>NL</Ctry>
+        </PstlAdr>
+        <Id>
+          <PrvtId>
+            <Othr>
+              <Id>CUST-1001</Id>
+              <SchmeNm>
+                <Cd>CUST</Cd>
+              </SchmeNm>
+            </Othr>
+          </PrvtId>
+        </Id>
+      </Dbtr>
+      <DbtrAcct>
+        <Id>
+          <IBAN>NL91ABNA0417164300</IBAN>
+        </Id>
+      </DbtrAcct>
+      <DbtrAgt>
+        <FinInstnId>
+          <BICFI>ABNANL2A</BICFI>
+        </FinInstnId>
+      </DbtrAgt>
+      <CdtrAgt>
+        <FinInstnId>
+          <BICFI>ABNANL2A</BICFI>
+        </FinInstnId>
+      </CdtrAgt>
+      <Cdtr>
+        <Nm>Woningbouw Rent BV</Nm>
+        <PstlAdr>
+          <Ctry>NL</Ctry>
+        </PstlAdr>
+      </Cdtr>
+      <CdtrAcct>
+        <Id>
+          <IBAN>NL02ABNA0123456789</IBAN>
+        </Id>
+      </CdtrAcct>
+      <RmtInf>
+        <Ustrd>Rent December 2026</Ustrd>
+      </RmtInf>
+    </CdtTrfTxInf>
+  </FIToFICstmrCdtTrf>
+</Document>

@@ -1,0 +1,5 @@
+# Activated with --spring.profiles.active=replay (or the Gradle task runReplay).
+fraud:
+  ingestion:
+    replay:
+      enabled: true

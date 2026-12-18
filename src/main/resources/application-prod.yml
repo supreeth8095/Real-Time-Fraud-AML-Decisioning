@@ -1,0 +1,102 @@
+# Production profile: Render Free web service (512 MB RAM) + Aiven Free Tier
+# (PostgreSQL, Valkey, Apache Kafka). Activate with SPRING_PROFILES_ACTIVE=prod.
+# Secrets come ONLY from environment variables / Render Secret Files; there are no fallbacks.
+
+server:
+  port: ${PORT:8080}                       # Render injects PORT
+  # Render terminates TLS at its proxy and sends X-Forwarded-Proto/Host, so redirects
+  # (e.g. /ops -> /ops/login) stay on https:// instead of switching to http://.
+  forward-headers-strategy: framework
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 2
+    accept-count: 50
+    max-connections: 200
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
+
+spring:
+  datasource:
+    # jdbc:postgresql://<host>:<port>/<db>?sslmode=require  (Aiven "Service URI" postgres:// also works:
+    # docker-entrypoint.sh converts it to a JDBC URL)
+    url: ${POSTGRES_URL}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+
+  data:
+    redis:
+      # Aiven Valkey service URI: rediss://default:<password>@<host>:<port> (TLS)
+      url: ${REDIS_URL}
+      timeout: 1s
+      ssl:
+        enabled: ${REDIS_SSL_ENABLED:true}
+
+  # Aiven Kafka uses mutual TLS with client certificates. The PEM files are read from
+  # /etc/secrets (Render Secret Files) by default; docker-entrypoint.sh copies them to a
+  # location readable by the non-root app user and exports the *_LOCATION variables.
+  ssl:
+    bundle:
+      pem:
+        aiven-kafka:
+          keystore:
+            certificate: ${AIVEN_KAFKA_CERT_LOCATION:file:/etc/secrets/service.cert}
+            private-key: ${AIVEN_KAFKA_KEY_LOCATION:file:/etc/secrets/service.key}
+          truststore:
+            certificate: ${AIVEN_KAFKA_CA_LOCATION:file:/etc/secrets/ca.pem}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    security:
+      protocol: SSL
+    ssl:
+      bundle: aiven-kafka
+    admin:
+      # Don't let topic auto-creation block startup if the broker is briefly unreachable.
+      fail-fast: false
+    properties:
+      # Topics are pre-created in the Aiven Console (free tier: max 2 partitions per topic).
+      ssl.endpoint.identification.algorithm: https
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+management:
+  endpoint:
+    health:
+      show-details: never
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+fraud:
+  engine:
+    topics:
+      partitions: ${FRAUD_TOPIC_PARTITIONS:2}   # Aiven free tier allows at most 2 partitions per topic
+      replicas: ${FRAUD_TOPIC_REPLICAS:2}
+  ingestion:
+    open-banking:
+      enabled: ${FRAUD_INGESTION_OPEN_BANKING_ENABLED:true}
+    replay:
+      enabled: false                           # PaySim replay stays off on the 512 MB instance
+  ops:
+    # Required in prod. Startup fails if missing, blank, or set to the local dev password.
+    username: ${FRAUD_OPS_USERNAME}
+    password: ${FRAUD_OPS_PASSWORD}
+  security:
+    csrf-enabled: true
+
+logging:
+  level:
+    root: INFO
+    com.fintech.fraud: INFO

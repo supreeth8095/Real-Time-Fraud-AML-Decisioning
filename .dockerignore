@@ -1,0 +1,39 @@
+# Build outputs and caches
+build/
+out/
+.gradle/
+.kotlin/
+bin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# VCS
+.git/
+.gitignore
+.gitattributes
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+
+# Secrets: never send these into the Docker build context
+.env
+.env.*
+*.pem
+*.key
+*.cert
+*.crt
+*.jks
+*.p12
+*.keystore
+secrets/
+
+# Docs not needed at build time
+DEPLOY.md
+*.log
+.DS_Store
+Thumbs.db
