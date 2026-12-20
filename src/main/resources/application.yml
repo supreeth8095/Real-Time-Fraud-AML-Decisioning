@@ -19,7 +19,7 @@ spring:
         spring.json.trusted.packages: com.fintech.fraud.domain
         spring.json.use.type.headers: true
     listener:
-      # TODO: switch to MANUAL ack + DefaultErrorHandler with DLT once error handling lands
+      # Failures are retried with backoff by the DefaultErrorHandler in KafkaConfig, then routed to <topic>.DLT.
       ack-mode: batch
 
   data:
@@ -35,9 +35,14 @@ spring:
     hikari:
       maximum-pool-size: 10
 
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+
   jpa:
     hibernate:
-      ddl-auto: update # starter convenience; replace with Flyway migrations
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
@@ -70,9 +75,21 @@ fraud:
       window-seconds: 300   # Redis ZSET sliding window per customer (fraud:velocity:<customerId>)
       max-count: 5
       max-amount: 10000.00
+    mule:
+      window-seconds: 86400   # 24h Redis ZSET sliding window per beneficiary IBAN (fraud:mule:inbound:<iban>)
+      fan-in-threshold: 5
     rules:
       amount-z-score-threshold: 3.0
       sanctions-similarity-threshold: 0.85
+      per-rule-timeout-ms: 150
+    outbox:
+      enabled: ${FRAUD_OUTBOX_ENABLED:true}     # Transactional outbox relay (outbox_events -> decisions topic)
+      poll-interval-ms: 2000                   # delay between relay polls
+      batch-size: 50
+      max-attempts: 10                         # then the row is marked FAILED (kept for inspection)
+      base-backoff-ms: 2000                    # retry backoff = min(base * 2^(attempts-1), max)
+      max-backoff-ms: 60000
+      send-timeout-ms: 5000                    # wait for the Kafka broker ack
 
   ingestion:
     open-banking:

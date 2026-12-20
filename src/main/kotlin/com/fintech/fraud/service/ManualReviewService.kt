@@ -4,9 +4,15 @@ import com.fintech.fraud.metrics.LatencySnapshot
 import com.fintech.fraud.domain.DecisionAction
 import com.fintech.fraud.domain.ReasonCode
 import com.fintech.fraud.domain.RiskDecision
-import com.fintech.fraud.kafka.PaymentEventProducer
+import com.fintech.fraud.outbox.OutboxEventRepository
+import com.fintech.fraud.outbox.OutboxService
+import com.fintech.fraud.outbox.OutboxStatus
 import com.fintech.fraud.persistence.DecisionAuditEntity
+import com.fintech.fraud.persistence.DecisionAuditHistoryEntity
+import com.fintech.fraud.persistence.DecisionAuditHistoryRepository
 import com.fintech.fraud.persistence.DecisionAuditRepository
+import jakarta.persistence.OptimisticLockException
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import com.fintech.fraud.persistence.ReviewStatus
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.PageRequest
@@ -32,6 +38,10 @@ data class DashboardSummary(
     val avgLatencyMs: Long,
     /** Rolling end-to-end p50/p95/p99 from Micrometer (filled in by AdminDashboardController). */
     val latency: LatencySnapshot = LatencySnapshot.EMPTY,
+    /** Decision events waiting in the transactional outbox to be published to decisions. */
+    val outboxPending: Long = 0L,
+    /** Outbox events that exhausted all relay retries (kept for inspection / requeue). */
+    val outboxFailed: Long = 0L,
 )
 
 data class TransactionView(
@@ -82,11 +92,43 @@ data class TransactionView(
     }
 }
 
+data class AuditHistoryView(
+    val id: Long?,
+    val paymentId: UUID,
+    val decisionId: UUID,
+    val fromAction: String?,
+    val toAction: String,
+    val reviewStatus: String,
+    val actor: String,
+    val note: String?,
+    val riskScore: Int,
+    val recordedAt: Instant,
+) {
+    companion object {
+        fun from(e: DecisionAuditHistoryEntity) = AuditHistoryView(
+            id = e.id,
+            paymentId = e.paymentId,
+            decisionId = e.decisionId,
+            fromAction = e.fromAction?.name,
+            toAction = e.toAction.name,
+            reviewStatus = e.reviewStatus,
+            actor = e.actor,
+            note = e.note,
+            riskScore = e.riskScore,
+            recordedAt = e.recordedAt,
+        )
+    }
+}
+
 /** Read models and manual review actions for the ops dashboard. */
 @Service
 class ManualReviewService(
     private val auditRepository: DecisionAuditRepository,
-    private val producer: PaymentEventProducer,
+    private val outboxService: OutboxService,
+    /** Optional so unit tests can build the service without the outbox table. */
+    private val outboxRepository: OutboxEventRepository? = null,
+    /** Optional so existing unit tests can build the service without the history table. */
+    private val historyRepository: DecisionAuditHistoryRepository? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -110,8 +152,18 @@ class ManualReviewService(
             pendingReview = stepUp + hold,
             avgRiskScore = (if (latest.isEmpty()) 0.0 else latest.map { it.riskScore }.average()).let { (it * 10).roundToLong() / 10.0 },
             avgLatencyMs = (if (latencies.isEmpty()) 0.0 else latencies.average()).roundToLong(),
+            outboxPending = outboxCount(OutboxStatus.PENDING),
+            outboxFailed = outboxCount(OutboxStatus.FAILED),
         )
     }
+
+    private fun outboxCount(status: OutboxStatus): Long =
+        try {
+            outboxRepository?.countByStatus(status) ?: 0L
+        } catch (ex: Exception) {
+            log.debug("Outbox count unavailable: {}", ex.toString())
+            0L
+        }
 
     fun transactions(filter: String?, query: String?, limit: Int?): List<TransactionView> {
         val f = filter?.trim()?.uppercase()?.ifEmpty { null } ?: "ALL"
@@ -154,6 +206,10 @@ class ManualReviewService(
         listOfNotNull(e.debtorCustomerId, e.creditorName, e.creditorIban, e.paymentId.toString(), e.endToEndId)
             .any { it.lowercase().contains(q) }
 
+    fun history(paymentId: UUID): List<AuditHistoryView> =
+        historyRepository?.findByPaymentIdOrderByRecordedAtAscIdAsc(paymentId)?.map { AuditHistoryView.from(it) }
+            ?: emptyList()
+
     @Transactional
     fun approve(paymentId: UUID, reviewer: String?, note: String?): TransactionView =
         review(paymentId, DecisionAction.APPROVE, ReviewStatus.MANUALLY_APPROVED, reviewer, note)
@@ -179,13 +235,29 @@ class ManualReviewService(
             )
         }
 
-        if (entity.originalAction == null) entity.originalAction = entity.action
+        val previousAction = entity.action
+        if (entity.originalAction == null) entity.originalAction = previousAction
         entity.action = newAction
         entity.reviewStatus = newStatus
         entity.reviewedBy = reviewer?.trim()?.take(64)?.ifEmpty { null } ?: "ops-analyst"
         entity.reviewedAt = Instant.now()
         entity.reviewNote = note?.trim()?.take(512)?.ifEmpty { null }
-        val saved = auditRepository.save(entity)
+        val saved = try {
+            auditRepository.save(entity)
+        } catch (ex: ObjectOptimisticLockingFailureException) {
+            throw ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Payment $paymentId was already reviewed concurrently by another analyst",
+                ex,
+            )
+        } catch (ex: OptimisticLockException) {
+            throw ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Payment $paymentId was already reviewed concurrently by another analyst",
+                ex,
+            )
+        }
+        historyRepository?.save(DecisionAuditHistoryEntity.manualReview(saved, previousAction, newAction, newStatus))
 
         val decision = RiskDecision(
             decisionId = saved.decisionId,
@@ -197,8 +269,8 @@ class ManualReviewService(
             decidedAt = saved.reviewedAt ?: Instant.now(),
             latencyMs = saved.latencyMs,
         )
-        // TODO: transactional outbox so the audit update and the Kafka publish are atomic.
-        producer.publishDecision(decision, saved.debtorCustomerId ?: saved.paymentId.toString())
+        // Transactional outbox: the audit update and the outbox row commit atomically; OutboxRelay publishes.
+        outboxService.enqueueDecision(decision, saved.debtorCustomerId ?: saved.paymentId.toString())
         log.info("Manual review: payment {} {} -> {} by {}", paymentId, saved.originalAction, newAction, saved.reviewedBy)
         return TransactionView.from(saved)
     }

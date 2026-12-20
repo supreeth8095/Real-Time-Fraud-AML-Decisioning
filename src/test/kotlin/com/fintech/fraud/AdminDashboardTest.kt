@@ -3,7 +3,7 @@ package com.fintech.fraud
 import com.fintech.fraud.api.AdminDashboardController
 import com.fintech.fraud.domain.DecisionAction
 import com.fintech.fraud.domain.RiskDecision
-import com.fintech.fraud.kafka.PaymentEventProducer
+import com.fintech.fraud.outbox.OutboxService
 import com.fintech.fraud.persistence.DecisionAuditEntity
 import com.fintech.fraud.persistence.DecisionAuditRepository
 import com.fintech.fraud.persistence.ReviewStatus
@@ -31,7 +31,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
-/** Dashboard + manual review tests using an in-memory fake repository and a mocked Kafka producer. */
+/** Dashboard + manual review tests using an in-memory fake repository and a mocked transactional outbox. */
 class AdminDashboardTest {
 
     /** Minimal in-memory stand-in for the JPA repository. */
@@ -91,7 +91,7 @@ class AdminDashboardTest {
     }
 
     private lateinit var repo: FakeRepo
-    private lateinit var producer: PaymentEventProducer
+    private lateinit var outbox: OutboxService
     private lateinit var service: ManualReviewService
     private lateinit var mvc: MockMvc
 
@@ -127,8 +127,8 @@ class AdminDashboardTest {
     @BeforeEach
     fun setUp() {
         repo = FakeRepo()
-        producer = mock(PaymentEventProducer::class.java)
-        service = ManualReviewService(repo, producer)
+        outbox = mock(OutboxService::class.java)
+        service = ManualReviewService(repo, outbox)
         mvc = MockMvcBuilders.standaloneSetup(AdminDashboardController(service)).build()
 
         approveRow = row(DecisionAction.APPROVE, "CUST-1001", "Woningbouw Rent BV", "NL02ABNA0123456789", 0, 1)
@@ -137,9 +137,10 @@ class AdminDashboardTest {
         rejectRow = row(DecisionAction.REJECT, "CUST-1001", "Viktor Petrov Exports", "DE02120300000000202051", 100, 4)
     }
 
+    /** Decisions enqueued in the transactional outbox (published to decisions later by OutboxRelay). */
     private fun publishedDecisions(): List<RiskDecision> =
-        mockingDetails(producer).invocations
-            .filter { it.method.name == "publishDecision" }
+        mockingDetails(outbox).invocations
+            .filter { it.method.name == "enqueueDecision" }
             .map { it.arguments[0] as RiskDecision }
 
     @Test

@@ -9,6 +9,7 @@ data class FraudEngineProperties(
     val topics: Topics = Topics(),
     val thresholds: Thresholds = Thresholds(),
     val velocity: Velocity = Velocity(),
+    val mule: Mule = Mule(),
     val rules: Rules = Rules(),
 ) {
     data class Topics(
@@ -30,10 +31,19 @@ data class FraudEngineProperties(
         val maxAmount: BigDecimal = BigDecimal("10000.00"),
     )
 
+    data class Mule(
+        /** Sliding window for receiver fan-in tracking (default 24h = 86400s). */
+        val windowSeconds: Long = 86_400,
+        /** Distinct unrelated senders within the window that flags live fan-in mule behaviour. */
+        val fanInThreshold: Int = 5,
+    )
+
     data class Rules(
         /** z-score above which an amount is treated as anomalous vs the customer baseline. */
         val amountZScoreThreshold: Double = 3.0,
         /** Similarity (0.0-1.0) above which a beneficiary name is treated as a sanctions match. */
         val sanctionsSimilarityThreshold: Double = 0.85,
+        /** Per-rule SLA timeout in milliseconds when executing rules in parallel on virtual threads. */
+        val perRuleTimeoutMs: Long = 150,
     )
 }

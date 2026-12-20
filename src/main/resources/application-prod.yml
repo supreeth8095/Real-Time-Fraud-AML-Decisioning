@@ -66,9 +66,14 @@ spring:
       # Topics are pre-created in the Aiven Console (free tier: max 2 partitions per topic).
       ssl.endpoint.identification.algorithm: https
 
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
 
 management:
   endpoint:

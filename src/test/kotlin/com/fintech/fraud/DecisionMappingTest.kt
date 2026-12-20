@@ -3,7 +3,7 @@ package com.fintech.fraud
 import com.fintech.fraud.config.FraudEngineProperties
 import com.fintech.fraud.domain.DecisionAction
 import com.fintech.fraud.domain.RuleEvaluationResult
-import com.fintech.fraud.kafka.PaymentEventProducer
+import com.fintech.fraud.outbox.OutboxService
 import com.fintech.fraud.persistence.DecisionAuditRepository
 import com.fintech.fraud.rules.RuleEngine
 import com.fintech.fraud.service.DecisionService
@@ -17,7 +17,7 @@ class DecisionMappingTest {
     private val service = DecisionService(
         ruleEngine = mock(RuleEngine::class.java),
         auditRepository = mock(DecisionAuditRepository::class.java),
-        producer = mock(PaymentEventProducer::class.java),
+        outboxService = mock(OutboxService::class.java),
         props = FraudEngineProperties(),
     )
 

@@ -12,6 +12,7 @@ import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.Table
+import jakarta.persistence.Version
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -101,6 +102,11 @@ class DecisionAuditEntity(
 
     @Column(name = "review_note", length = 512)
     var reviewNote: String? = null,
+
+    /** Optimistic locking counter preventing two ops analysts from concurrently reviewing the same payment. */
+    @Version
+    @Column(name = "version", nullable = false)
+    var version: Long = 0L,
 ) {
     /** Review status with the default applied for rows created before the column existed. */
     val effectiveReviewStatus: String get() = reviewStatus ?: ReviewStatus.AUTO

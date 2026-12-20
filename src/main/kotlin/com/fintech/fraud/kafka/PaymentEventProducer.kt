@@ -7,6 +7,7 @@ import com.fintech.fraud.domain.RiskDecision
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.stereotype.Component
+import java.util.concurrent.TimeUnit
 
 /**
  * Publishes pipeline events. Messages are keyed by debtor customer id so all payments of one
@@ -28,12 +29,22 @@ class PaymentEventProducer(
         send(props.topics.enriched, enriched.payment.debtorCustomerId, enriched)
     }
 
+    /** Fire-and-forget publish to `decisions`. Decisions now go through the transactional outbox instead. */
     fun publishDecision(decision: RiskDecision, customerKey: String) {
         send(props.topics.decisions, customerKey, decision)
     }
 
+    /**
+     * Blocking publish to `decisions` used by the outbox relay: waits up to [timeoutMs] for the broker
+     * acknowledgement and throws if the send fails or times out, so the outbox row is only marked SENT
+     * once Kafka has durably accepted the event.
+     */
+    fun publishDecisionSync(decision: RiskDecision, customerKey: String, timeoutMs: Long) {
+        kafkaTemplate.send(props.topics.decisions, customerKey, decision).get(timeoutMs, TimeUnit.MILLISECONDS)
+        log.debug("Published decision {} to {} (broker ack received)", decision.decisionId, props.topics.decisions)
+    }
+
     private fun send(topic: String, key: String, value: Any) {
-        // TODO: handle send failures (callback / retry / outbox) instead of fire-and-forget.
         kafkaTemplate.send(topic, key, value)
         log.debug("Published {} to {}", value.javaClass.simpleName, topic)
     }

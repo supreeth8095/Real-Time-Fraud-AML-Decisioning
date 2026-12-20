@@ -7,6 +7,7 @@ import com.fintech.fraud.domain.DecisionAction
 import com.fintech.fraud.domain.ReasonCode
 import com.fintech.fraud.domain.RiskDecision
 import com.fintech.fraud.kafka.PaymentEventProducer
+import com.fintech.fraud.outbox.OutboxService
 import com.fintech.fraud.persistence.DecisionAuditEntity
 import com.fintech.fraud.persistence.DecisionAuditRepository
 import com.fintech.fraud.rules.AmountAnomalyRule
@@ -35,6 +36,7 @@ class DemoScenarioPipelineTest {
     private val props = FraudEngineProperties()
     private val seed = SeedData()
     private val producer = mock(PaymentEventProducer::class.java)
+    private val outbox = mock(OutboxService::class.java)
     private val redis = mock(StringRedisTemplate::class.java)
     private val audit = mock(DecisionAuditRepository::class.java)
 
@@ -49,7 +51,7 @@ class DemoScenarioPipelineTest {
             SanctionsFuzzyMatchRule(props, seed),
         ),
     )
-    private val decisions = DecisionService(engine, audit, producer, props)
+    private val decisions = DecisionService(engine, audit, outbox, props)
 
     private fun run(id: DemoScenarioId): RiskDecision = decisions.decide(enrichment.enrich(generator.paymentFor(id)))
 

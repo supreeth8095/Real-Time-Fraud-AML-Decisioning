@@ -6,9 +6,9 @@ This guide takes the Instant Payment Fraud & AML Decisioning Engine live at a pu
 | Layer | Service | Notes |
 |---|---|---|
 | App | **Render Free Web Service** (Docker, 512 MB RAM) | Builds the `Dockerfile`, gives automatic HTTPS |
-| Database | **Aiven for PostgreSQL**, free plan | Decision audit trail |
+| Database | **Aiven for PostgreSQL**, free plan | Decision audit trail + transactional outbox (`outbox_events`) |
 | Velocity store | **Aiven for Valkey**, free plan | Redis-compatible sliding-window velocity |
-| Streaming | **Aiven for Apache Kafka**, free plan | `payments.raw` → `payments.enriched` → `decisions` |
+| Streaming | **Aiven for Apache Kafka**, free plan | `payments.raw` → `payments.enriched` → `decisions`, plus `payments.raw.DLT` / `payments.enriched.DLT` |
 
 No credit card is needed for any of these. Total time: about 15–25 minutes.
 
@@ -89,16 +89,35 @@ If Redis is briefly unavailable, the velocity tracker falls back to an in-memory
      Keep these files private.
 
 ### 2.4 Create the Kafka topics (do this in the Aiven Console)
-`KafkaConfig` declares the three topics and Spring's `KafkaAdmin` tries to create them on startup, but:
+`KafkaConfig` declares the three pipeline topics plus two dead-letter topics, and Spring's `KafkaAdmin` tries to create them on startup, but:
 - Aiven turns **automatic topic creation off** by default, and
 - the **free Kafka plan allows at most 5 topics with 2 partitions each**.
 
 So create them explicitly:
 1. Kafka service → **Topics** → **Add topic** (or **Create topic**).
-2. Create these three topics, each with **2 partitions** (replication: leave the default):
+2. Create these five topics, each with **2 partitions** (replication: leave the default):
    - `payments.raw`
    - `payments.enriched`
    - `decisions`
+   - `payments.raw.DLT` (dead-letter topic for `payments.raw`)
+   - `payments.enriched.DLT` (dead-letter topic for `payments.enriched`)
+
+   The free plan allows at most 5 topics, so these five use the full allowance. If a DLT topic is missing,
+   the pipeline itself keeps working, but a record that fails processing cannot be parked on the DLT and is
+   redelivered until the topic exists.
+
+### 2.5 Flyway migrations, transactional outbox & append-only audit history
+
+Schema changes are managed by **Flyway** (`V1__baseline_schema.sql` and `V2__version_and_audit_history.sql`)
+with `spring.jpa.hibernate.ddl-auto: validate`. Both `application.yml` and `application-prod.yml` set
+`spring.flyway.baseline-on-migrate: true` and `spring.flyway.baseline-version: 0`, and the SQL uses
+`CREATE TABLE IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`. That means startup is safe on **both** a fresh
+database and an existing Aiven PostgreSQL database that already has rows in `decision_audit` (existing rows
+automatically receive `version = 0`, and `outbox_events` + `decision_audit_history` are created without data loss).
+
+Decisions are written to `outbox_events` and `decision_audit_history` in the same transaction as `decision_audit`,
+and `OutboxRelay` publishes them to `decisions` once Kafka acknowledges them. Inspect the outbox with
+`SELECT status, count(*) FROM outbox_events GROUP BY status;` in the Aiven console query editor.
 
 The `prod` profile sets `fraud.engine.topics.partitions: 2`, so if the app does manage to create them itself
 it also uses 2 partitions. If the topics already exist, nothing is changed.
